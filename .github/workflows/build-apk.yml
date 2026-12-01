@@ -25,18 +25,27 @@ jobs:
           flutter-version: '3.27.3'
           channel: stable
           cache: true
-      - run: flutter --version
-      - run: flutter pub get
+      - run: flutter --version 2>&1 | tee -a build.log
+      - run: flutter pub get 2>&1 | tee -a build.log
       - name: Build release APK
-        run: flutter build apk --release
-      - name: Show outputs
-        run: ls -lh build/app/outputs/flutter-apk/
-      - name: Publish APK to release
+        run: |
+          set -o pipefail
+          flutter build apk --release 2>&1 | tee -a build.log
+      - name: Collect log
+        if: always()
+        run: |
+          echo "=== exit info ===" >> build.log
+          tail -c 200000 build.log > build-tail.log || true
+          ls -lh build/app/outputs/flutter-apk/ >> build.log 2>&1 || true
+      - name: Upload log + apk to release
+        if: always()
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-${{ github.run_number }}
           name: BeeCount APK build ${{ github.run_number }}
           body: |
-            Built from TNT-Likely/BeeCount @ cddb72c80736c1db5953e1c0e13451898d98afc6
-            Flutter 3.27.3 / JDK 17
-          files: build/app/outputs/flutter-apk/app-release.apk
+            Source: TNT-Likely/BeeCount @ cddb72c80736c1db5953e1c0e13451898d98afc6
+            Flutter 3.27.3 / JDK 17 / result: ${{ job.status }}
+          files: |
+            build-tail.log
+            build/app/outputs/flutter-apk/*.apk
